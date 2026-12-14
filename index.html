@@ -2148,7 +2148,7 @@ scenes.boss = {
     }
     // fin del combate
     if(B.state === 'lost'){ B.lostT += dt; if(B.lostT > 1.6){ saveBest(); go('gameover',{mode:'boss',hp:p.hp}); } }
-    if(B.state === 'win' && B.deadT > 3.2){ G.score += Math.floor(p.hp)*5; saveBest(); go('victory',{hp:p.hp}); }
+    if(B.state === 'win' && B.deadT > 3.2){ G.score += Math.floor(p.hp)*5; saveBest(); B.state = 'done'; }
   },
 
   onEsc(){ togglePause(); },
