@@ -1,4 +1,4 @@
-// Módulo Minijuego 1: EL CABEZÓN RISE UP (Versión Extendida & Fluida 60-165 FPS)
+// Módulo Minijuego 1: EL CABEZÓN RISE UP (ya integrado dentro de index.html; este archivo se mantiene sincronizado)
 /* ---------- Carlos Globo Animado (con Squash & Stretch y expresiones) ---------- */
 function drawCarlosBalloon(c, x, y, o = {}) {
   const t = o.t || 0, s = o.s || 1, panic = !!o.panic, boost = !!o.boost;
@@ -19,12 +19,14 @@ function drawCarlosBalloon(c, x, y, o = {}) {
   if (boost) {
     c.save();
     c.globalCompositeOperation = 'lighter';
-    const aura = c.createRadialGradient(0, 0, 25, 0, 0, 82);
-    aura.addColorStop(0, 'rgba(141, 255, 176, 0.38)');
-    aura.addColorStop(1, 'rgba(141, 255, 176, 0)');
+    const ap = 1 + Math.sin(t * 9) * 0.07;
+    const aura = c.createRadialGradient(0, 0, 25, 0, 0, 104 * ap);
+    aura.addColorStop(0, 'rgba(255, 225, 90, 0.5)');
+    aura.addColorStop(0.55, 'rgba(255, 190, 60, 0.22)');
+    aura.addColorStop(1, 'rgba(255, 190, 60, 0)');
     c.fillStyle = aura;
     c.beginPath();
-    c.arc(0, 0, 82, 0, TAU);
+    c.arc(0, 0, 104 * ap, 0, TAU);
     c.fill();
     c.restore();
   }
@@ -44,6 +46,12 @@ function drawCarlosBalloon(c, x, y, o = {}) {
   c.fillRect(-4, -66, 8, 12);
   const propSpeed = boost ? 44 : 28;
   const propW = 36 * Math.abs(Math.cos(t * propSpeed)) + 6;
+  // disco borroso de la hélice (motion blur) + aspa nítida
+  c.save();
+  c.fillStyle = boost ? '#8dffb0' : '#ffe14d';
+  c.globalAlpha = 0.24; c.beginPath(); c.ellipse(0, -69, 42, 7, 0, 0, TAU); c.fill();
+  c.globalAlpha = 0.5;  c.beginPath(); c.ellipse(0, -69, propW + 4, 4, 0, 0, TAU); c.fill();
+  c.restore();
   c.fillStyle = boost ? '#8dffb0' : '#ffe14d';
   rr(c, -propW, -71, propW * 2, 5.5, 2.5);
   c.fill();
@@ -123,6 +131,14 @@ function drawCarlosBalloon(c, x, y, o = {}) {
     c.stroke();
   }
 
+  // Gotas de sudor cuando hay peligro cerca
+  if (panic) {
+    for (let k = 0; k < 3; k++) {
+      const u = (t * 2.6 + k * 0.34) % 1;
+      drawSweat(c, -40 + k * 8, -34 + u * 30, 1.5 - u * 0.4);
+    }
+  }
+
   // Retrovisor pegado a la mejilla izquierda
   c.fillStyle = '#4c4c52';
   c.strokeStyle = '#2a2a2e';
@@ -141,6 +157,12 @@ function drawCarlosBalloon(c, x, y, o = {}) {
         Tramo 1 (0-1500m): UT Nayarit -> Tramo 2 (1500-3000m): Subida con Viento -> Tramo 3 (3000-4500m): El Ahualamo Noche
    ===================================================================== */
 let RU = null;
+/* Luz por tramo: mediodía verde / atardecer con viento / noche del Ahualamo */
+const RU_LIGHT = [
+  { amb: { rgb: '255,236,190', a: 0.03 }, key: { dx: -0.45, rgb: '255,244,200', i: 0.55 } },
+  { amb: { rgb: '58,16,80', a: 0.13 },    key: { dx: 0.8,   rgb: '255,170,90',  i: 1.0 } },
+  { amb: { rgb: '0,8,40', a: 0.3 },       key: { dx: -0.3,  rgb: '150,175,255', i: 0.5 } }
+];
 
 function drawRiseUpBg(c, alt, t, wind) {
   const stage = alt < 1500 ? 0 : (alt < 3000 ? 1 : 2);
@@ -453,6 +475,9 @@ scenes.riseup = {
     try { localStorage.setItem('cabezon_honks', String(G.honks)); } catch (e) {}
     if (G.honks >= 10) unlockAch('realm_barca');
     RU.waves.push({ x: RU.carlos.x, y: RU.carlos.y - 20, r: 30, maxR: 255, life: 0.55 });
+    ringFx(RU.carlos.x, RU.carlos.y - 20, '#ffe14d', 270, 0.5, 9);
+    sparks(RU.carlos.x, RU.carlos.y - 20, 22, '#fff2a0', 520, 0.5);
+    flashScreen('#ffe14d', 0.08);
     RU.carlos.pulse = 1;
     pop(RU.carlos.x, RU.carlos.y - 72, '¡CLAXON REPULSOR!', '#ffe14d', 22);
     for (const h of RU.hazards) {
@@ -485,6 +510,8 @@ scenes.riseup = {
     if (RU.stageIdx !== prevStage) {
       Snd.play('pickup');
       flashScreen('#fff', 0.24);
+      ringFx(W / 2, H / 2, '#ffffff', 700, 0.8, 14);
+      sparks(W / 2, H / 2, 40, '#ffe14d', 640, 0.8);
       RU.carlos.pulse = 1;
       if (RU.stageIdx === 1) {
         unlockAch('ut_verde');
@@ -495,6 +522,13 @@ scenes.riseup = {
         RU.bannerTxt = 'TRAMO 3: EL AHUALAMO (NOCHE)';
         RU.bannerT = 2.8;
       }
+    }
+
+    // Ambiente por tramo: rachas de viento (T2), luciérnagas y estrellas fugaces (T3), hojas (T1)
+    for (let n = rateTick(RU, 'amb', RU.stageIdx === 1 ? 22 : 9, dt); n > 0; n--) {
+      if (RU.stageIdx === 1) addPart({ x: RU.wind > 0 ? -20 : W + 20, y: rnd(0, H), vx: RU.wind * 6, vy: rnd(-10, 10), size: rnd(30, 70), life: 0.5, col: '#ffffff', shape: 'line', alpha: 0.32 });
+      else if (RU.stageIdx === 2) addPart({ x: rnd(0, W), y: rnd(0, H), vx: rnd(-8, 8), vy: rnd(-14, -3), size: rnd(2, 4), life: 1.8, shape: 'glow', rgb: '255,240,160', add: true, alpha: 0.7 });
+      else addPart({ x: rnd(0, W), y: -10, vx: rnd(-30, 10), vy: rnd(40, 90), size: rnd(3, 5), life: 5, col: '#5bd37a', shape: 'r', rot: rnd(0, TAU), vr: rnd(-4, 4), alpha: 0.6 });
     }
 
     // Viento lateral dinámico en Tramo 2
@@ -526,7 +560,8 @@ scenes.riseup = {
     // Estela suave del escudo
     RU.shield.trail.unshift({ x: RU.shield.x, y: RU.shield.y, a: 0.45 });
     if (RU.shield.trail.length > 7) RU.shield.trail.pop();
-    for (const tr of RU.shield.trail) tr.a *= Math.pow(0.04, dt);
+    for (const tr of RU.shield.trail) tr.a *= Math.exp(-3.2 * dt);
+    if (RU.shield.megaT > 0) for (let n = rateTick(RU, 'mg', 40, dt); n > 0; n--) addPart({ x: RU.shield.x + rnd(-40, 40), y: RU.shield.y + rnd(-40, 40), vx: rnd(-30, 30), vy: rnd(-90, -30), size: rnd(3, 6), life: 0.6, shape: 'glow', rgb: '255,225,90', add: true });
 
     if (Input.pressed('honk')) this.triggerHorn();
 
@@ -580,6 +615,8 @@ scenes.riseup = {
           G.score += pts;
           Snd.play('hit');
           shake(5, 0.09);
+          hitStop(0.035);
+          ringFx(h.x, h.y, '#7aeaff', 70, 0.25, 4);
           burst(h.x, h.y, 9, ['#ffe14d', '#7aeaff', '#fff'], 240, 0.42, 'star');
           pop(h.x, h.y - 18, RU.combo > 2 ? `+${pts} (x${RU.combo})` : `+${pts}`, '#7aeaff', 18);
         }
@@ -599,6 +636,7 @@ scenes.riseup = {
         }
         Snd.play('boom');
         fireBoom(RU.carlos.x, RU.carlos.y, 36);
+        hitStop(0.1);
         flashScreen('#ff3b30', 0.35);
         shake(18, 0.5);
         if (RU.alt > G.riseBest) {
@@ -641,53 +679,63 @@ scenes.riseup = {
       if (!h.knocked && h.kind !== 'taco' && Math.hypot(h.x - RU.carlos.x, h.y - RU.carlos.y) < 165) panic = true;
     }
 
-    // Ondas del claxon
+    // Luz del tramo + el escudo ilumina a Carlos (celeste, o dorado con Mega Escudo)
+    ltSet(RU_LIGHT[RU.stageIdx]);
+    const mega = RU.shield.megaT > 0;
+    ltPoint(RU.shield.x, RU.shield.y, 240, mega ? '255,225,90' : '122,234,255', 0.9);
+
+    // Ondas del claxon (anillo doble con resplandor)
     for (const w of RU.waves) {
       c.save();
       c.globalAlpha = clamp(w.life * 1.6, 0, 1);
-      c.strokeStyle = '#ffe14d';
-      c.lineWidth = 5;
-      c.beginPath();
-      c.arc(w.x, w.y, w.r, 0, TAU);
-      c.stroke();
+      c.globalCompositeOperation = 'lighter';
+      c.strokeStyle = '#ffe14d'; c.lineWidth = 7;
+      c.beginPath(); c.arc(w.x, w.y, w.r, 0, TAU); c.stroke();
+      c.strokeStyle = '#fff'; c.lineWidth = 2.5;
+      c.beginPath(); c.arc(w.x, w.y, w.r * 0.9, 0, TAU); c.stroke();
       c.restore();
+      glow(c, w.x, w.y, w.r * 1.2, '255,225,90', 0.25 * clamp(w.life * 1.6, 0, 1));
     }
 
-    // Carlos Globo animado con pulso
+    // Carlos Globo animado con pulso, luz dinámica y halo
     const pScale = 1 + Math.sin(RU.carlos.pulse * Math.PI) * 0.14;
-    drawCarlosBalloon(c, RU.carlos.x, RU.carlos.y, {
+    if (mega) glow(c, RU.carlos.x, RU.carlos.y, 140, '255,225,90', 0.4 + 0.1 * Math.sin(RU.t * 9));
+    glow(c, RU.carlos.x, RU.carlos.y + 70, 90, '0,0,0', 0.0);
+    lit(c, RU.carlos.x, RU.carlos.y, [-130, -120, 130, 170], g => drawCarlosBalloon(g, 0, 0, {
       t: RU.t,
       vx: RU.carlos.vx,
       panic,
-      boost: RU.shield.megaT > 0,
+      boost: mega,
       sx: pScale,
       sy: 2 - pScale
-    });
+    }));
 
     // Obstáculos
     for (const h of RU.hazards) drawRiseHazard(c, h, RU.t);
 
-    // Estela + Escudo Protector
-    const sr = RU.shield.megaT > 0 ? 50 : RU.shield.r;
+    // Estela + Escudo Protector (neón que pulsa; dorado con Mega Escudo)
+    const sr = mega ? 50 : RU.shield.r, sCol = mega ? '255,225,90' : '122,234,255', sPulse = 1 + Math.sin(RU.t * 8) * 0.04;
     for (let i = 0; i < RU.shield.trail.length; i++) {
       const tr = RU.shield.trail[i];
       c.save();
       c.globalAlpha = tr.a * 0.5;
       c.beginPath();
       c.arc(tr.x, tr.y, sr * (1 - i * 0.08), 0, TAU);
-      c.fillStyle = RU.shield.megaT > 0 ? '#8dffb0' : '#7aeaff';
+      c.fillStyle = mega ? '#ffe14d' : '#7aeaff';
       c.fill();
       c.restore();
     }
-
+    glow(c, RU.shield.x, RU.shield.y, sr * 3.1, sCol, 0.42 * sPulse);
     c.save();
     c.beginPath();
-    c.arc(RU.shield.x, RU.shield.y, sr, 0, TAU);
-    c.fillStyle = RU.shield.megaT > 0 ? 'rgba(141,255,176,0.35)' : 'rgba(122,234,255,0.32)';
+    c.arc(RU.shield.x, RU.shield.y, sr * sPulse, 0, TAU);
+    c.fillStyle = mega ? 'rgba(255,225,90,0.32)' : 'rgba(122,234,255,0.30)';
     c.fill();
     c.lineWidth = 4;
-    c.strokeStyle = RU.shield.megaT > 0 ? '#8dffb0' : '#ffe14d';
+    c.strokeStyle = mega ? '#ffe14d' : '#9ff1ff';
+    c.shadowColor = mega ? '#ffd23a' : '#4fe0ff'; c.shadowBlur = 14 * view.scale;
     c.stroke();
+    c.shadowBlur = 0;
     c.beginPath();
     c.arc(RU.shield.x, RU.shield.y, sr * 0.55, 0, TAU);
     c.fillStyle = '#fff';
@@ -697,6 +745,7 @@ scenes.riseup = {
 
     drawParts(c);
     drawPops();
+    drawVignette(c, 0.55);
 
     // HUD
     bar(c, 16, 14, 275, 22, RU.alt / RU.maxAlt, '#8dffb0', `ALTITUD ${Math.floor(RU.alt)} / ${RU.maxAlt} m`);
@@ -720,3 +769,4 @@ scenes.riseup = {
     }
   }
 };
+
